@@ -302,7 +302,7 @@ in
         };
 
         decoration = {
-          rounding         = 8;
+          rounding         = 0;
           active_opacity   = 1.0;
           inactive_opacity = 0.95;
           blur = {
