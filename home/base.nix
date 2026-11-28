@@ -6,18 +6,6 @@ in
 {
   options = {
     custom = {
-      # TODO: Clean-up
-      onNixOS = mkOption {
-        type = types.bool;
-        default = true;
-        description = "whether on NixOS or not";
-      };
-      wifiInterface = mkOption {
-        type = types.str;
-        example = "wlan0";
-        description = "for polybar";
-      };
-
       hostname = mkOption {
         type = types.str;
         example = "some-host";
@@ -94,7 +82,7 @@ in
       pkgs.units
       pkgs.up
       pkgs.usbutils
-    ] ++ (if cfg.onNixOS then [ pkgs.xclip ] else [ ]);
+    ];
 
     home.sessionVariables = {
       LOCALE_ARCHIVE = "${pkgs.glibcLocales}/lib/locale/locale-archive";

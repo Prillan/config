@@ -1,3 +1,3 @@
 {
-  imports = [ ./common.nix ./x11.nix ./hyprland.nix ];
+  imports = [ ./common.nix ./hyprland.nix ];
 }

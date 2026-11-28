@@ -129,7 +129,6 @@
                     homeDirectory = "/home/rasmus";
                   };
                   custom.hostname = "kalmiya";
-                  custom.wifiInterface = "wlp2s0";
                   nix.settings.experimental-features = [ "nix-command" "flakes" "ca-derivations" ];
                 }
               ];
@@ -148,7 +147,6 @@
                     homeDirectory = "/home/test";
                   };
                   custom.hostname = "test-machine";
-                  custom.wifiInterface = "xxxxxx";
                   nix.settings.experimental-features = [ "nix-command" "flakes" "ca-derivations" ];
                   profiles.dev.langs.erlang.enabled = true;
                   profiles.dev.langs.elixir.enabled = true;
@@ -163,44 +161,6 @@
         templates.shell = {
           path = ./templates/shell;
           description = "A quick ad-hoc-ish shell";
-        };
-      };
-
-      perSystem = { pkgs, ... }: {
-        apps.copy-theme = {
-          type = "app";
-          program =
-            let
-              prog = pkgs.writeShellApplication {
-                name = "copy-theme";
-                text = ''
-                  mkdir -p wal
-                  if [[ -v 1 ]]; then
-                    pushd "$1"
-                    TARGET="$(pwd)"
-                    popd
-                  else
-                    TARGET=$(pwd)/wal
-                  fi
-                  pushd ~/.cache/wal
-
-                  cp colors{.json,.hs,.Xresources,-kitty.conf,-sway,-waybar.css} \
-                     colors-wal-dmenu.h \
-                     "$TARGET"
-
-                  popd
-
-                  pushd "$TARGET"
-
-                  sed -i 's/"wallpaper": ".*"/"wallpaper": "None"/' colors.json
-                  sed -i 's/wallpaper=".*"/wallpaper="None"/' colors.hs
-                  sed -i '/set .wallpaper/d' colors-sway
-
-                  popd
-                '';
-              };
-            in
-            "${prog}/bin/copy-theme";
         };
       };
     });

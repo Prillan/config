@@ -2,7 +2,7 @@
   imports = [
     ./dev.nix
     ./fluff.nix
-    ./graphical.nix
+    ./graphical
     ./mapping.nix
     ./writing
   ];
