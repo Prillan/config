@@ -12,7 +12,7 @@ let
   raw  = entry: substring 1 6 entry.hex;            # "1e66f5"
   rgba = entry: alpha: "rgba(${raw entry}${alpha})"; # "rgba(1e66f5ff)"
 
-  lockCommand = "${pkgs.hyprlock}/bin/hyprlock";
+  lockCommand = cfg.lockCommand;
   grimblast   = "${pkgs.grimblast}/bin/grimblast";
 
   # One list covers every location: a rule whose output isn't plugged in
@@ -148,6 +148,12 @@ in
       default = "1";
       example = "1.566667";
       description = "Scale for eDP-1. Must divide the panel into whole logical pixels.";
+    };
+    lockCommand = mkOption {
+      type = types.str;
+      default = "${pkgs.hyprlock}/bin/hyprlock";
+      example = "/usr/bin/hyprlock";
+      description = "Screen locker binary. Use the distro's on non-NixOS, where nix's PAM can't read the system PAM config.";
     };
   };
 
