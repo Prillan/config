@@ -133,6 +133,23 @@ let
     '';
   };
 
+  # Toggles the active workspace between dwindle and monocle. The rule lives
+  # in memory only, so a config reload puts every workspace back to dwindle.
+  hyprLayout = pkgs.writeShellApplication {
+    name = "hypr-layout";
+    runtimeInputs = [ pkgs.jq ];
+    text = ''
+      ws=$(${hyprctlBin} activeworkspace -j)
+      id=$(jq -r .id <<<"$ws")
+      [ "$id" -gt 0 ] || id="name:$(jq -r .name <<<"$ws")"
+      case "$(jq -r .tiledLayout <<<"$ws")" in
+        monocle) next=dwindle ;;
+        *)       next=monocle ;;
+      esac
+      ${hyprctlBin} keyword workspace "$id, layout:$next"
+    '';
+  };
+
 in
 {
   options.profiles.graphical.hyprland = {
@@ -173,6 +190,7 @@ in
       hyprSolo
       hyprLid
       hyprSoloPick
+      hyprLayout
     ];
 
     catppuccin.cursors.enable  = true;
@@ -381,11 +399,20 @@ in
             # § — move current workspace to next monitor
             "$mod, code:49, movecurrentworkspacetomonitor, +1"
             "$mod SHIFT, M, exec, ${hyprSoloPick}/bin/hypr-solo-pick"
+            # Layout toggle and window cycling. `tiled` hands cycling to
+            # monocle; its backwards hand-off is broken (sends "cyclenext, b",
+            # which monocle reads as forward), so Shift+Tab asks monocle
+            # directly and dwindle ignores that message.
+            "$mod, W, exec, ${hyprLayout}/bin/hypr-layout"
+            "$mod, Tab, cyclenext, tiled"
+            "$mod SHIFT, Tab, layoutmsg, cycleprev"
+            "$mod SHIFT, Tab, cyclenext, prev"
             "$mod SHIFT, Escape, exec, ${lockCommand}"
-            # Screenshots
-            "$mod, Print, exec, ${grimblast} --notify save active"
-            "$mod SHIFT, Print, exec, ${grimblast} --notify save area"
-            "$mod MOD1, Print, exec, ${grimblast} --notify save output"
+            # Screenshots: clipboard + file
+            ", Print, exec, ${grimblast} --notify --freeze copysave area"
+            "$mod, Print, exec, ${grimblast} --notify copysave active"
+            "$mod SHIFT, Print, exec, ${grimblast} --notify --freeze copysave area"
+            "$mod MOD1, Print, exec, ${grimblast} --notify copysave output"
           ]
           ++ map (n: "$mod, ${toString n}, workspace, ${toString n}") (lib.range 1 9)
           ++ map (n: "$mod SHIFT, ${toString n}, movetoworkspace, ${toString n}") (lib.range 1 9)
@@ -413,6 +440,10 @@ in
           ", switch:on:Lid Switch,  exec, ${hyprLid}/bin/hypr-lid"
           ", switch:off:Lid Switch, exec, ${hyprLid}/bin/hypr-lid"
         ];
+
+        # `exec` also runs on every reload (e.g. home-manager switch), which
+        # re-applies monitorLaptop and would light up a closed lid.
+        exec = [ "${hyprLid}/bin/hypr-lid" ];
       };
 
     };
