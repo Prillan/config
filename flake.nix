@@ -20,7 +20,7 @@
     agenix.inputs.darwin.follows = "";
     agenix.inputs.nixpkgs.follows = "nixpkgs";
 
-    catppuccin.url = "github:catppuccin/nix";
+    catppuccin.url = "github:catppuccin/nix/release-26.05";
     catppuccin.inputs.nixpkgs.follows = "nixpkgs";
 
     catppuccin-palette.url = "github:catppuccin/palette";
