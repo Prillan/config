@@ -10,9 +10,7 @@ in
 
   config = mkIf cfg.enable {
     home.packages = [
-      (pkgs.texlive.combine {
-        inherit (pkgs.texlive) scheme-medium collection-langeuropean;
-      })
+      (pkgs.texliveMedium.withPackages (ps: [ ps.collection-langeuropean ]))
     ];
     programs.emacs.extraPackages = epkgs: [
       # Latex
