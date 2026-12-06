@@ -48,7 +48,7 @@ in
       pkgs.gh
       pkgs.git-crypt
       pkgs.hyperfine
-      pkgs.kcat
+      # pkgs.kcat # uncomment when fixed upstream
       pkgs.ncdu
       pkgs.redis
     ];
