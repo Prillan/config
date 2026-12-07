@@ -15,18 +15,20 @@ let
   lockCommand = cfg.lockCommand;
   grimblast   = "${pkgs.grimblast}/bin/grimblast";
 
+  hyprctlBin = "${config.wayland.windowManager.hyprland.package}/bin/hyprctl";
+
   # One list covers every location: a rule whose output isn't plugged in
   # simply doesn't apply.
   #
   # Desk layout: Asus (1080p) on the left, Samsung (1440p) to its right,
   # bottom edges aligned (the Asus is 360px shorter, hence y=360). The laptop
-  # panel sits to the right of the Samsung (1920 + 2560 = 4480).
+  # panel sits to the right of the Samsung, at the origin.
   #
   # The laptop position is fixed rather than auto-right: Hyprland places auto
   # outputs in connection order, and an eDP-1 re-enabled by hypr-lid joins the
   # end of that list, so auto-right would put it after whatever else is
-  # plugged in. Fixed coordinates only matter relative to each other, so on
-  # its own, or next to fallback-placed outputs, 4480x0 behaves like 0x0.
+  # plugged in. The laptop is at 0x0 because auto-center-* centres on a
+  # bounding box that includes the origin.
   # Modes are spelled out rather than using highrr/highres: on this pair those
   # keywords resolve inconsistently (highrr picks the Samsung's 1024x768@75.03
   # over 2560x1440@74.998, since it optimises refresh alone).
@@ -36,11 +38,23 @@ let
   # fails its atomic commit and the Asus silently drops to 1680x1050. At the
   # Samsung's 59.951 the Asus gets its full 1920x1080@143.61. Use hypr-solo if
   # you want a single monitor at its own maximum.
-  monitorAsus    = "desc:ASUSTek COMPUTER INC VG259 L6LMQS191984, 1920x1080@143.61, 0x360, 1";
-  monitorSamsung = "desc:Samsung Electric Company LS27A600U H4ZRC01423, 2560x1440@59.951, 1920x0, 1";
-  monitorLaptop  = "eDP-1, preferred, 4480x0, ${cfg.laptopScale}";
+  # Specific rules win over the wildcard, so the fallback goes last.
+  monitors = [
+    { output = "desc:ASUSTek COMPUTER INC VG259 L6LMQS191984";
+      mode = "1920x1080@143.61"; position = "-4480x360"; scale = "1"; }
+    { output = "desc:Samsung Electric Company LS27A600U H4ZRC01423";
+      mode = "2560x1440@59.951"; position = "-2560x0"; scale = "1"; }
+    { output = "eDP-1";
+      mode = "preferred"; position = "0x0"; scale = cfg.laptopScale; }
+    { output = "";
+      mode = "preferred"; position = cfg.fallbackPosition; scale = "1"; }
+  ];
 
-  hyprctlBin = "${config.wayland.windowManager.hyprland.package}/bin/hyprctl";
+  # Lua string literal; JSON string escapes are valid Lua.
+  q = builtins.toJSON;
+  # `hyprctl eval` runs Lua inside the running compositor.
+  hyprEval = code: "${hyprctlBin} eval ${lib.escapeShellArg code}";
+  dpms = action: "${hyprctlBin} dispatch ${lib.escapeShellArg "hl.dsp.dpms({ action = \"${action}\" })"}";
 
   # `hypr-solo <name-or-description-substring>` blanks every other output;
   # `hypr-solo all` (or any `hyprctl reload`) restores the configured layout.
@@ -72,7 +86,7 @@ let
 
       for name in $(jq -r '.[].name' <<< "$monitors"); do
         if [ "$name" != "$keep" ]; then
-          ${hyprctlBin} keyword monitor "$name, disable" >/dev/null
+          ${hyprctlBin} eval "hl.monitor({ output = \"$name\", disabled = true })" >/dev/null
         fi
       done
     '';
@@ -114,7 +128,7 @@ let
   # (HandleLidSwitch) and ignores a docked one (HandleLidSwitchDocked=ignore),
   # so there is nothing for us to do when no external output is attached.
   # Hyprland itself has no lid/clamshell setting -- switch binds are the only
-  # hook, and hyprlang binds cannot express the conditional.
+  # hook.
   hyprLid = pkgs.writeShellApplication {
     name = "hypr-lid";
     runtimeInputs = [ pkgs.jq ];
@@ -125,11 +139,11 @@ let
 
       if [ "''${others:-0}" -gt 0 ]; then
         case "$lidstate" in
-          *closed*) ${hyprctlBin} keyword monitor "eDP-1, disable" ; exit 0 ;;
+          *closed*) ${hyprEval ''hl.monitor({ output = "eDP-1", disabled = true })''} ; exit 0 ;;
         esac
       fi
 
-      ${hyprctlBin} keyword monitor "${monitorLaptop}"
+      ${hyprEval ''hl.monitor({ output = "eDP-1", disabled = false })''}
     '';
   };
 
@@ -146,7 +160,7 @@ let
         monocle) next=dwindle ;;
         *)       next=monocle ;;
       esac
-      ${hyprctlBin} keyword workspace "$id, layout:$next"
+      ${hyprctlBin} eval "hl.workspace_rule({ workspace = \"$id\", layout = \"$next\" })"
     '';
   };
 
@@ -154,11 +168,11 @@ in
 {
   options.profiles.graphical.hyprland = {
     enable = mkEnableOption "Hyprland graphical profile";
-    fallbackMonitor = mkOption {
+    fallbackPosition = mkOption {
       type = types.str;
-      default = ", preferred, auto, 1";
-      example = ", preferred, auto-center-up, 1";
-      description = "Monitor rule for outputs without a specific rule.";
+      default = "auto";
+      example = "auto-center-up";
+      description = "Position for outputs without a specific rule.";
     };
     laptopScale = mkOption {
       type = types.str;
@@ -295,158 +309,158 @@ in
       enable = true;
       systemd.enable = true;
       xwayland.enable = true;
-      configType = "hyprlang";
+      configType = "lua";
 
+      # Each attribute renders as `hl.<name>(...)`; lists give one call each.
       settings = {
-        # Specific rules win over the wildcard, so the fallback goes last.
-        monitor = [
-          monitorAsus
-          monitorSamsung
-          monitorLaptop
-          cfg.fallbackMonitor
-        ];
-        "$mod"   = "SUPER";
+        monitor = monitors;
 
-        env = [
-          "XCURSOR_SIZE,${toString config.home.pointerCursor.size}"
-          "XCURSOR_THEME,${config.home.pointerCursor.name}"
-          "SDL_VIDEODRIVER,wayland"
-          "QT_QPA_PLATFORM,wayland"
-          "QT_WAYLAND_DISABLE_WINDOWDECORATION,1"
-          "_JAVA_AWT_WM_NONREPARENTING,1"
+        env = map (kv: { _args = kv; }) [
+          [ "XCURSOR_SIZE" (toString config.home.pointerCursor.size) ]
+          [ "XCURSOR_THEME" config.home.pointerCursor.name ]
+          [ "SDL_VIDEODRIVER" "wayland" ]
+          [ "QT_QPA_PLATFORM" "wayland" ]
+          [ "QT_WAYLAND_DISABLE_WINDOWDECORATION" "1" ]
+          [ "_JAVA_AWT_WM_NONREPARENTING" "1" ]
         ];
 
-        general = {
-          gaps_in       = 5;
-          gaps_out      = 10;
-          border_size   = 2;
-          "col.active_border"   = "${rgba accent "ff"} ${rgba c.lavender "ff"} 45deg";
-          "col.inactive_border" = rgba c.surface1 "ff";
-          layout        = "dwindle";
-          allow_tearing = false;
-        };
-
-        decoration = {
-          rounding         = 0;
-          active_opacity   = 1.0;
-          inactive_opacity = 0.95;
-          blur = {
-            enabled  = true;
-            size     = 5;
-            passes   = 2;
-            vibrancy = 0.17;
+        config = {
+          general = {
+            gaps_in       = 5;
+            gaps_out      = 10;
+            border_size   = 2;
+            col = {
+              active_border   = { colors = [ (rgba accent "ff") (rgba c.lavender "ff") ]; angle = 45; };
+              inactive_border = rgba c.surface1 "ff";
+            };
+            layout        = "dwindle";
+            allow_tearing = false;
           };
-          shadow = {
-            enabled      = true;
-            range        = 8;
-            render_power = 3;
-            color        = "rgba(00000033)";
+
+          decoration = {
+            rounding         = 0;
+            active_opacity   = 1.0;
+            inactive_opacity = 0.95;
+            blur = {
+              enabled  = true;
+              size     = 5;
+              passes   = 2;
+              vibrancy = 0.17;
+            };
+            shadow = {
+              enabled      = true;
+              range        = 8;
+              render_power = 3;
+              color        = "rgba(00000033)";
+            };
           };
-        };
 
-        animations = {
-          enabled = true;
-          bezier  = "easeOut, 0.16, 1, 0.3, 1";
-          animation = [
-            "windows, 1, 5, easeOut, slide"
-            "windowsOut, 1, 5, easeOut, slide"
-            "border, 1, 10, default"
-            "fade, 1, 5, default"
-            "workspaces, 1, 5, easeOut, slide"
-          ];
-        };
+          animations.enabled = true;
 
-        input = {
-          kb_layout    = "se";
-          follow_mouse = 1;
-          sensitivity  = 0;
-          touchpad = {
-            natural_scroll = false;
-            tap-to-click   = true;
-            drag_lock      = true;
+          input = {
+            kb_layout    = "se";
+            follow_mouse = 1;
+            sensitivity  = 0;
+            touchpad = {
+              natural_scroll = false;
+              tap_to_click   = true;
+              drag_lock      = 1;
+            };
+          };
+
+          gestures.workspace_swipe_touch = true;
+
+          dwindle.preserve_split = true;
+
+          misc = {
+            force_default_wallpaper = 0;
+            disable_hyprland_logo   = true;
+            background_color        = "rgb(${raw c.base})";
           };
         };
 
-        gestures.workspace_swipe_touch = true;
-
-        dwindle = {
-          preserve_split = true;
+        curve = {
+          _args = [ "easeOut" { type = "bezier"; points = [ [ 0.16 1 ] [ 0.3 1 ] ]; } ];
         };
 
-        misc = {
-          force_default_wallpaper = 0;
-          disable_hyprland_logo   = true;
-          background_color        = "rgb(${raw c.base})";
-        };
-
-        bind =
-          [
-            "$mod, Return, exec, kitty"
-            "$mod, P, exec, ${pkgs.wofi}/bin/wofi --show drun"
-            "$mod SHIFT, Q, killactive"
-            "$mod SHIFT, E, exit"
-            "$mod, F, fullscreen"
-            "$mod, Space, togglefloating"
-            # Focus
-            "$mod, left,  movefocus, l"
-            "$mod, right, movefocus, r"
-            "$mod, up,    movefocus, u"
-            "$mod, down,  movefocus, d"
-            # Move windows
-            "$mod SHIFT, left,  movewindow, l"
-            "$mod SHIFT, right, movewindow, r"
-            "$mod SHIFT, up,    movewindow, u"
-            "$mod SHIFT, down,  movewindow, d"
-            # § — move current workspace to next monitor
-            "$mod, code:49, movecurrentworkspacetomonitor, +1"
-            "$mod SHIFT, M, exec, ${hyprSoloPick}/bin/hypr-solo-pick"
-            # Layout toggle and window cycling. `tiled` hands cycling to
-            # monocle; its backwards hand-off is broken (sends "cyclenext, b",
-            # which monocle reads as forward), so Shift+Tab asks monocle
-            # directly and dwindle ignores that message.
-            "$mod, W, exec, ${hyprLayout}/bin/hypr-layout"
-            "$mod, Tab, cyclenext, tiled"
-            "$mod SHIFT, Tab, layoutmsg, cycleprev"
-            "$mod SHIFT, Tab, cyclenext, prev"
-            "$mod SHIFT, Escape, exec, ${lockCommand}"
-            # Screenshots: clipboard + file
-            ", Print, exec, ${grimblast} --notify --freeze copysave area"
-            "$mod, Print, exec, ${grimblast} --notify copysave active"
-            "$mod SHIFT, Print, exec, ${grimblast} --notify --freeze copysave area"
-            "$mod MOD1, Print, exec, ${grimblast} --notify copysave output"
-          ]
-          ++ map (n: "$mod, ${toString n}, workspace, ${toString n}") (lib.range 1 9)
-          ++ map (n: "$mod SHIFT, ${toString n}, movetoworkspace, ${toString n}") (lib.range 1 9)
-          ++ [ "$mod, 0, workspace, 10" "$mod SHIFT, 0, movetoworkspace, 10" ];
-
-        binde = [
-          "$mod CTRL, left,  resizeactive, -20 0"
-          "$mod CTRL, right, resizeactive, 20 0"
-          "$mod CTRL, up,    resizeactive, 0 -20"
-          "$mod CTRL, down,  resizeactive, 0 20"
+        animation = [
+          { leaf = "windows";    enabled = true; speed = 5;  bezier = "easeOut"; style = "slide"; }
+          { leaf = "windowsOut"; enabled = true; speed = 5;  bezier = "easeOut"; style = "slide"; }
+          { leaf = "border";     enabled = true; speed = 10; bezier = "default"; }
+          { leaf = "fade";       enabled = true; speed = 5;  bezier = "default"; }
+          { leaf = "workspaces"; enabled = true; speed = 5;  bezier = "easeOut"; style = "slide"; }
         ];
-
-        bindm = [
-          "$mod, mouse:272, movewindow"
-          "$mod, mouse:273, resizewindow"
-        ];
-
-        bindl = [
-          ", XF86MonBrightnessDown, exec, ${pkgs.brightnessctl}/bin/brightnessctl set 5%-"
-          ", XF86MonBrightnessUp, exec, ${pkgs.brightnessctl}/bin/brightnessctl set 5%+"
-          ", XF86AudioRaiseVolume, exec, wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"
-          ", XF86AudioLowerVolume, exec, wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
-          ", XF86AudioMute,        exec, wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
-          ", XF86AudioMicMute,     exec, wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"
-          ", switch:on:Lid Switch,  exec, ${hyprLid}/bin/hypr-lid"
-          ", switch:off:Lid Switch, exec, ${hyprLid}/bin/hypr-lid"
-        ];
-
-        # `exec` also runs on every reload (e.g. home-manager switch), which
-        # re-applies monitorLaptop and would light up a closed lid.
-        exec = [ "${hyprLid}/bin/hypr-lid" ];
       };
 
+      extraConfig = ''
+        local mod = "SUPER"
+        local function key(k) return mod .. " + " .. k end
+        local exec = hl.dsp.exec_cmd
+
+        hl.bind(key("Return"), exec("kitty"))
+        hl.bind(key("P"), exec(${q "${pkgs.wofi}/bin/wofi --show drun"}))
+        hl.bind(key("SHIFT + Q"), hl.dsp.window.close())
+        hl.bind(key("SHIFT + E"), hl.dsp.exit())
+        hl.bind(key("F"), hl.dsp.window.fullscreen())
+        hl.bind(key("Space"), hl.dsp.window.float({ action = "toggle" }))
+
+        for _, d in ipairs({ "left", "right", "up", "down" }) do
+          hl.bind(key(d), hl.dsp.focus({ direction = d }))
+          hl.bind(key("SHIFT + " .. d), hl.dsp.window.move({ direction = d }))
+        end
+
+        -- § moves the current workspace to the next monitor.
+        hl.bind(key("code:49"), hl.dsp.workspace.move({ monitor = "+1" }))
+        hl.bind(key("SHIFT + M"), exec(${q "${hyprSoloPick}/bin/hypr-solo-pick"}))
+
+        -- Layout toggle and window cycling. `tiled` hands cycling to monocle;
+        -- its backwards hand-off is broken (it reads as forward), so
+        -- Shift+Tab asks monocle directly and dwindle ignores that message.
+        hl.bind(key("W"), exec(${q "${hyprLayout}/bin/hypr-layout"}))
+        hl.bind(key("Tab"), hl.dsp.window.cycle_next({ tiled = true }))
+        hl.bind(key("SHIFT + Tab"), hl.dsp.layout("cycleprev"))
+        hl.bind(key("SHIFT + Tab"), hl.dsp.window.cycle_next({ next = false }))
+        hl.bind(key("SHIFT + Escape"), exec(${q lockCommand}))
+
+        -- Screenshots: clipboard + file
+        hl.bind("Print", exec(${q "${grimblast} --notify --freeze copysave area"}))
+        hl.bind(key("Print"), exec(${q "${grimblast} --notify copysave active"}))
+        hl.bind(key("SHIFT + Print"), exec(${q "${grimblast} --notify --freeze copysave area"}))
+        hl.bind(key("ALT + Print"), exec(${q "${grimblast} --notify copysave output"}))
+
+        for i = 1, 10 do
+          local k = tostring(i % 10) -- 10 is the 0 key
+          hl.bind(key(k), hl.dsp.focus({ workspace = i }))
+          hl.bind(key("SHIFT + " .. k), hl.dsp.window.move({ workspace = i }))
+        end
+
+        hl.bind(key("CTRL + left"),  hl.dsp.window.resize({ x = -20, y = 0, relative = true }), { repeating = true })
+        hl.bind(key("CTRL + right"), hl.dsp.window.resize({ x = 20, y = 0, relative = true }),  { repeating = true })
+        hl.bind(key("CTRL + up"),    hl.dsp.window.resize({ x = 0, y = -20, relative = true }), { repeating = true })
+        hl.bind(key("CTRL + down"),  hl.dsp.window.resize({ x = 0, y = 20, relative = true }),  { repeating = true })
+
+        hl.bind(key("mouse:272"), hl.dsp.window.drag(),   { mouse = true })
+        hl.bind(key("mouse:273"), hl.dsp.window.resize(), { mouse = true })
+
+        local brightnessctl = ${q "${pkgs.brightnessctl}/bin/brightnessctl"}
+        local lid = ${q "${hyprLid}/bin/hypr-lid"}
+        for k, cmd in pairs({
+          XF86MonBrightnessDown = brightnessctl .. " set 5%-",
+          XF86MonBrightnessUp   = brightnessctl .. " set 5%+",
+          XF86AudioRaiseVolume  = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+",
+          XF86AudioLowerVolume  = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-",
+          XF86AudioMute         = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+          XF86AudioMicMute      = "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle",
+          ["switch:on:Lid Switch"]  = lid,
+          ["switch:off:Lid Switch"] = lid,
+        }) do
+          hl.bind(k, exec(cmd), { locked = true })
+        end
+
+        -- Runs on every load, including reloads (e.g. home-manager switch),
+        -- which re-apply the eDP-1 rule and would light up a closed lid.
+        hl.on("config.reloaded", function() hl.exec_cmd(lid) end)
+      '';
     };
 
     # catppuccin/nix handles the full hyprlock theme (colors + default layout).
@@ -465,7 +479,7 @@ in
           # hypr-lid here is the safety net for the lost lid-open edge: resume
           # re-derives eDP-1's state from the actual lid position, so the
           # session can never come back with no outputs at all.
-          after_sleep_cmd = "hyprctl dispatch dpms on; ${hyprLid}/bin/hypr-lid";
+          after_sleep_cmd = "${dpms "on"}; ${hyprLid}/bin/hypr-lid";
         };
         listener = [
           {
@@ -474,8 +488,8 @@ in
           }
           {
             timeout    = 600;
-            on-timeout = "hyprctl dispatch dpms off";
-            on-resume  = "hyprctl dispatch dpms on";
+            on-timeout = dpms "off";
+            on-resume  = dpms "on";
           }
         ];
       };
