@@ -87,6 +87,7 @@ window#waybar {
 
 /* Right-side module padding */
 #battery,
+#bluetooth,
 #clock,
 #cpu,
 #language,

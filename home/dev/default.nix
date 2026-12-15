@@ -94,7 +94,6 @@ in
         # Projects
         epkgs.envrc
         epkgs.projectile
-        epkgs.projectile-ripgrep
 
         # Tree-sitter grammars, collected from dev.treesitGrammars
         (epkgs.treesit-grammars.with-grammars (
@@ -120,7 +119,7 @@ in
         epkgs.po-mode
         epkgs.rainbow-delimiters
         epkgs.restclient
-        epkgs.ripgrep
+        epkgs.rg
         epkgs.string-inflection
       ];
     };

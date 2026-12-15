@@ -190,10 +190,10 @@ Saves to a temp file and puts the filename in the kill ring."
   :config
   (dtrt-indent-global-mode 1))
 
-(use-package ripgrep
+(use-package rg
   :ensure t
   :custom
-  (ripgrep-arguments '("-M" "300" "--max-columns-preview")))
+  (rg-command-line-flags '("-M" "300" "--max-columns-preview")))
 
 (use-package yasnippet
   :defer 1

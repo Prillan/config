@@ -199,6 +199,7 @@ in
     home.packages = [
       pkgs.grimblast
       pkgs.wofi
+      pkgs.bluetui # opened by waybar's bluetooth module
       pkgs.wl-clipboard
       pkgs.brightnessctl
       hyprSolo
@@ -438,6 +439,14 @@ in
         hl.bind(key("CTRL + right"), hl.dsp.window.resize({ x = 20, y = 0, relative = true }),  { repeating = true })
         hl.bind(key("CTRL + up"),    hl.dsp.window.resize({ x = 0, y = -20, relative = true }), { repeating = true })
         hl.bind(key("CTRL + down"),  hl.dsp.window.resize({ x = 0, y = 20, relative = true }),  { repeating = true })
+
+        hl.window_rule({
+          name   = "float-bluetui",
+          match  = { class = "^bluetui$" },
+          float  = true,
+          size   = "900 600",
+          center = true,
+        })
 
         hl.bind(key("mouse:272"), hl.dsp.window.drag(),   { mouse = true })
         hl.bind(key("mouse:273"), hl.dsp.window.resize(), { mouse = true })

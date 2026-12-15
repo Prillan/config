@@ -10,6 +10,7 @@
   "modules-center": [],
   "modules-right": [
     "pulseaudio",
+    "bluetooth",
     "network",
     "memory",
     "cpu",
@@ -39,6 +40,14 @@
       "",
       ""
     ],
+    "tooltip": false
+  },
+  "bluetooth": {
+    "format": "",
+    "format-disabled": "  off",
+    "format-connected": "  {device_alias}",
+    "format-connected-battery": "  {device_alias} {device_battery_percentage}%",
+    "on-click": "kitty --class bluetui -e bluetui",
     "tooltip": false
   },
   "cpu": {
