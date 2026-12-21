@@ -14,12 +14,16 @@
             "groupSlug": "all",
             "matchPackageNames": ["*"],
             "separateMajorMinor": false,
-            "extends": ["schedule:weekly"]
+            "schedule": [
+              "* 0-6 * * 1"
+            ]
         }
     ],
     "lockFileMaintenance": {
         "enabled": true,
-        "extends": ["schedule:weekly"],
+        "schedule": [
+          "* 0-6 * * 1"
+        ],
         "automerge": true
     },
     "nix": {
